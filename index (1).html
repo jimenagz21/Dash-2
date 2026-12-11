@@ -1,0 +1,788 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>PharmaBI Executive Suite</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<style>
+:root{
+  --bg-app:#f4f7fb; --bg-surface:#fff; --bg-alt:#f8fafc; --text:#0f172a; --text2:#475569;
+  --muted:#64748b; --border:#e2e8f0; --primary:#0284c7; --primary-h:#0369a1; --danger:#dc2626;
+  --ok:#16a34a; --warn:#d97706;
+}
+*{box-sizing:border-box}
+body{margin:0;font-family:'Inter',sans-serif;background:var(--bg-app);color:var(--text)}
+header{background:var(--bg-surface);border-bottom:1px solid var(--border);padding:14px 24px;display:flex;justify-content:space-between;align-items:center}
+header h1{font-size:18px;margin:0}
+header .u{font-size:13px;color:var(--text2);display:flex;align-items:center;gap:10px}
+.badge{padding:2px 8px;border-radius:10px;font-size:11px;font-weight:700;text-transform:uppercase}
+.badge.admin{background:#ede9fe;color:#6d28d9}
+.badge.editor{background:#dbeafe;color:#1d4ed8}
+.badge.lector{background:#f1f5f9;color:#475569}
+button{cursor:pointer;font-family:inherit}
+.btn{background:var(--primary);color:#fff;border:none;padding:8px 14px;border-radius:8px;font-size:13px;font-weight:600}
+.btn:hover{background:var(--primary-h)}
+.btn.danger{background:var(--danger)}
+.btn.ghost{background:transparent;color:var(--primary);border:1px solid var(--border)}
+.btn:disabled{opacity:.5;cursor:not-allowed}
+nav{display:flex;gap:4px;padding:0 24px;background:var(--bg-surface);border-bottom:1px solid var(--border);overflow-x:auto}
+nav button{background:none;border:none;padding:12px 14px;font-size:13px;font-weight:600;color:var(--muted);border-bottom:2px solid transparent;white-space:nowrap}
+nav button.active{color:var(--primary);border-color:var(--primary)}
+main{padding:20px 24px;max-width:1400px;margin:0 auto}
+.card{background:var(--bg-surface);border:1px solid var(--border);border-radius:12px;padding:16px;margin-bottom:16px}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px;margin-bottom:18px}
+.kpi{background:var(--bg-surface);border:1px solid var(--border);border-radius:12px;padding:16px}
+.kpi .l{font-size:12px;color:var(--muted);font-weight:600;text-transform:uppercase}
+.kpi .v{font-size:24px;font-weight:800;margin-top:4px}
+.filters{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px}
+select,input{padding:7px 10px;border:1px solid var(--border);border-radius:8px;font-size:13px;font-family:inherit}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th,td{padding:8px 10px;text-align:left;border-bottom:1px solid var(--border)}
+th{color:var(--muted);font-size:11px;text-transform:uppercase;font-weight:700}
+tr:hover td{background:var(--bg-alt)}
+.num{text-align:right;font-variant-numeric:tabular-nums}
+.neg{color:var(--danger)}
+.toolbar{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;flex-wrap:wrap;gap:8px}
+.modal-bg{position:fixed;inset:0;background:rgba(15,23,42,.5);display:flex;align-items:center;justify-content:center;z-index:50}
+.modal{background:#fff;border-radius:12px;padding:20px;width:420px;max-width:92vw;max-height:88vh;overflow:auto}
+.modal h3{margin-top:0}
+.field{margin-bottom:10px}
+.field label{display:block;font-size:12px;font-weight:600;color:var(--text2);margin-bottom:4px}
+.field select,.field input{width:100%}
+.row-actions{display:flex;gap:6px}
+.row-actions button{padding:4px 8px;font-size:12px;border-radius:6px;border:1px solid var(--border);background:#fff}
+.hint{font-size:12px;color:var(--muted)}
+.login-wrap{min-height:100vh;display:flex;align-items:center;justify-content:center;background:var(--bg-app)}
+.login-box{background:#fff;border-radius:14px;padding:32px;width:360px;box-shadow:0 10px 30px rgba(0,0,0,.08)}
+.login-box h2{margin-top:0}
+.login-box .field{margin-bottom:14px}
+.login-box input{width:100%;padding:10px}
+.msg{font-size:13px;padding:10px;border-radius:8px;margin-bottom:12px}
+.msg.err{background:#fef2f2;color:#991b1b}
+.msg.ok{background:#f0fdf4;color:#166534}
+.tabs-switch{display:flex;gap:6px;margin-bottom:14px}
+.tabs-switch button{padding:6px 12px;border-radius:8px;border:1px solid var(--border);background:#fff;font-size:12px;font-weight:600}
+.tabs-switch button.active{background:var(--primary);color:#fff;border-color:var(--primary)}
+.chart-wrap{height:320px}
+.pending{max-width:480px;margin:80px auto;text-align:center}
+.small{font-size:12px;color:var(--muted)}
+</style>
+</head>
+<body>
+<div id="app"></div>
+
+<script>
+const SUPABASE_URL = "https://fbvrzqcpopzpuyjxqric.supabase.co";
+const SUPABASE_KEY = "sb_publishable_GhTWMfQbHyeJtNM5cYRA8Q_njn_rnCU";
+const sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+let state = {
+  session: null, perfil: null, view: 'login',
+  dims: { lineas: [], canales: [], ejecutivos: [], productos: [], clientes: [], anios: [] },
+  tab: 'resumen', charts: {}
+};
+
+const $ = (s, el=document) => el.querySelector(s);
+const el = (tag, attrs={}, ...kids) => {
+  const e = document.createElement(tag);
+  for (const k in attrs) {
+    if (k === 'class') e.className = attrs[k];
+    else if (k.startsWith('on')) e.addEventListener(k.slice(2), attrs[k]);
+    else e.setAttribute(k, attrs[k]);
+  }
+  kids.flat().forEach(k => e.appendChild(typeof k === 'string' ? document.createTextNode(k) : k));
+  return e;
+};
+const fmtMoney = n => (n==null?0:n).toLocaleString('es-PE', {maximumFractionDigits:0});
+const fmtNum = n => (n==null?0:n).toLocaleString('es-PE');
+
+async function init() {
+  const { data: { session } } = await sb.auth.getSession();
+  state.session = session;
+  if (session) await loadPerfil();
+  render();
+  sb.auth.onAuthStateChange(async (event, session) => {
+    state.session = session;
+    if (session) { await loadPerfil(); } else { state.perfil = null; }
+    render();
+  });
+}
+
+async function loadPerfil() {
+  const { data, error } = await sb.from('perfiles').select('*').eq('id', state.session.user.id).single();
+  state.perfil = data || null;
+}
+
+async function loadDims() {
+  const [l,c,e,p,cl,a] = await Promise.all([
+    sb.from('dim_lineas').select('*').order('nombre'),
+    sb.from('dim_canales').select('*').order('nombre'),
+    sb.from('dim_ejecutivos').select('*').order('nombre'),
+    sb.from('dim_productos').select('*').order('nombre'),
+    sb.from('dim_clientes').select('*').order('cliente_codigo'),
+    sb.from('dim_anios').select('*').order('anio'),
+  ]);
+  state.dims.lineas = l.data||[]; state.dims.canales = c.data||[]; state.dims.ejecutivos = e.data||[];
+  state.dims.productos = p.data||[]; state.dims.clientes = cl.data||[]; state.dims.anios = a.data||[];
+}
+
+function render() {
+  const app = $('#app'); app.innerHTML = '';
+  if (!state.session) { app.appendChild(renderLogin()); return; }
+  if (!state.perfil) { app.appendChild(el('div',{class:'pending'}, 'Cargando perfil...')); return; }
+  if (!state.perfil.activo) { app.appendChild(renderPending()); return; }
+  app.appendChild(renderShell());
+}
+
+// ---------- LOGIN ----------
+function renderLogin() {
+  const wrap = el('div', {class:'login-wrap'});
+  const box = el('div', {class:'login-box'});
+  let mode = 'login';
+  const msgEl = el('div');
+  const form = el('div');
+  function draw() {
+    form.innerHTML = '';
+    box.querySelector('h2')?.remove();
+    const title = el('h2', {}, mode==='login' ? 'Iniciar sesión' : 'Crear cuenta');
+    box.prepend(title);
+    const email = el('input', {type:'email', placeholder:'correo@empresa.com'});
+    const pass = el('input', {type:'password', placeholder:'Contraseña'});
+    const nombre = el('input', {type:'text', placeholder:'Nombre completo'});
+    form.appendChild(el('div',{class:'field'}, el('label',{},'Correo'), email));
+    if (mode==='signup') form.appendChild(el('div',{class:'field'}, el('label',{},'Nombre'), nombre));
+    form.appendChild(el('div',{class:'field'}, el('label',{},'Contraseña'), pass));
+    const btn = el('button', {class:'btn', style:'width:100%'}, mode==='login' ? 'Entrar' : 'Registrarme');
+    btn.style.width = '100%';
+    btn.addEventListener('click', async () => {
+      msgEl.innerHTML = '';
+      btn.disabled = true;
+      try {
+        if (mode === 'login') {
+          const { error } = await sb.auth.signInWithPassword({ email: email.value, password: pass.value });
+          if (error) throw error;
+        } else {
+          const { error } = await sb.auth.signUp({ email: email.value, password: pass.value, options: { data: { nombre: nombre.value } } });
+          if (error) throw error;
+          msgEl.appendChild(el('div', {class:'msg ok'}, 'Cuenta creada. Si pide confirmación, revisa tu correo. Luego inicia sesión.'));
+        }
+      } catch (e) {
+        msgEl.innerHTML = '';
+        msgEl.appendChild(el('div', {class:'msg err'}, e.message || 'Error'));
+      }
+      btn.disabled = false;
+    });
+    form.appendChild(btn);
+    const switchBtn = el('div', {class:'hint', style:'margin-top:14px;text-align:center;cursor:pointer;color:var(--primary)'},
+      mode==='login' ? '¿No tienes cuenta? Regístrate' : '¿Ya tienes cuenta? Inicia sesión');
+    switchBtn.addEventListener('click', () => { mode = mode==='login'?'signup':'login'; draw(); });
+    form.appendChild(switchBtn);
+  }
+  draw();
+  box.appendChild(msgEl);
+  box.appendChild(form);
+  wrap.appendChild(box);
+  return wrap;
+}
+
+function renderPending() {
+  return el('div', {class:'pending'},
+    el('h2', {}, 'Cuenta pendiente de aprobación'),
+    el('p', {class:'small'}, 'Un administrador debe activar tu cuenta y asignarte un rol antes de que puedas ver el dashboard.'),
+    (() => { const b = el('button', {class:'btn ghost'}, 'Cerrar sesión'); b.addEventListener('click', () => sb.auth.signOut()); return b; })()
+  );
+}
+
+// ---------- SHELL ----------
+function renderShell() {
+  const wrap = el('div');
+  const header = el('header', {},
+    el('h1', {}, 'PharmaBI Executive Suite'),
+    el('div', {class:'u'},
+      state.perfil.nombre || state.perfil.email,
+      el('span', {class:'badge ' + state.perfil.rol}, state.perfil.rol),
+      (() => { const b = el('button', {class:'btn ghost'}, 'Salir'); b.addEventListener('click', () => sb.auth.signOut()); return b; })()
+    )
+  );
+  const tabs = [
+    ['resumen','Resumen Ejecutivo'], ['mensual','Ventas Mensuales'], ['producto','Por Producto'],
+    ['cliente','Por Cliente'], ['forecast','Forecast'], ['catalogos','Catálogos']
+  ];
+  if (state.perfil.rol === 'admin') tabs.push(['usuarios','Usuarios'], ['auditoria','Auditoría']);
+  const navEl = el('nav');
+  tabs.forEach(([k,label]) => {
+    const b = el('button', {class: state.tab===k?'active':''}, label);
+    b.addEventListener('click', () => { state.tab = k; renderMain(main); navEl.querySelectorAll('button').forEach(x=>x.classList.remove('active')); b.classList.add('active'); });
+    navEl.appendChild(b);
+  });
+  const main = el('main', {}, el('div', {class:'small'}, 'Cargando...'));
+  wrap.appendChild(header); wrap.appendChild(navEl); wrap.appendChild(main);
+  loadDims().then(() => renderMain(main));
+  return wrap;
+}
+
+function canEdit() { return state.perfil.rol === 'admin' || state.perfil.rol === 'editor'; }
+function canDelete() { return state.perfil.rol === 'admin'; }
+
+async function renderMain(main) {
+  main.innerHTML = '';
+  const fns = { resumen: tabResumen, mensual: tabMensual, producto: tabProducto, cliente: tabCliente,
+    forecast: tabForecast, catalogos: tabCatalogos, usuarios: tabUsuarios, auditoria: tabAuditoria };
+  await fns[state.tab](main);
+}
+
+// ---------- RESUMEN ----------
+async function tabResumen(main) {
+  const anios = state.dims.anios.map(a=>a.anio);
+  const anioSel = el('select', {}, ...anios.map(a => el('option', {value:a}, String(a))));
+  anioSel.value = String(Math.max(...anios.filter(a=>a<=2026)));
+  main.appendChild(el('div', {class:'filters'}, el('label',{class:'hint'},'Año: '), anioSel));
+  const kpiWrap = el('div', {class:'kpis'});
+  main.appendChild(kpiWrap);
+
+  const chartsGrid = el('div', {style:'display:grid;grid-template-columns:2fr 1fr;gap:16px'});
+  const chartMonthCard = el('div', {class:'card'}, el('h3',{style:'margin-top:0;font-size:14px'},'Venta Neta por Mes'), el('div',{class:'chart-wrap'}, el('canvas',{id:'chResumen'})));
+  const chartLineaCard = el('div', {class:'card'}, el('h3',{style:'margin-top:0;font-size:14px'},'Venta Neta por Línea'), el('div',{class:'chart-wrap'}, el('canvas',{id:'chLinea'})));
+  chartsGrid.appendChild(chartMonthCard); chartsGrid.appendChild(chartLineaCard);
+  main.appendChild(chartsGrid);
+
+  const chartsGrid2 = el('div', {style:'display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:16px'});
+  const chartCanalCard = el('div', {class:'card'}, el('h3',{style:'margin-top:0;font-size:14px'},'Venta Neta por Canal'), el('div',{class:'chart-wrap'}, el('canvas',{id:'chCanal'})));
+  const chartForecastCard = el('div', {class:'card'}, el('h3',{style:'margin-top:0;font-size:14px'},'Real vs Forecast (por línea)'), el('div',{class:'chart-wrap'}, el('canvas',{id:'chForecast'})));
+  chartsGrid2.appendChild(chartCanalCard); chartsGrid2.appendChild(chartForecastCard);
+  main.appendChild(chartsGrid2);
+
+  const tablesGrid = el('div', {style:'display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:16px'});
+  const topLineaCard = el('div', {class:'card'}, el('h3',{style:'margin-top:0;font-size:14px'},'Detalle por Línea'));
+  const topEjecCard = el('div', {class:'card'}, el('h3',{style:'margin-top:0;font-size:14px'},'Top 10 Ejecutivos'));
+  tablesGrid.appendChild(topLineaCard); tablesGrid.appendChild(topEjecCard);
+  main.appendChild(tablesGrid);
+
+  const topClientesCard = el('div', {class:'card', style:'margin-top:16px'}, el('h3',{style:'margin-top:0;font-size:14px'},'Top 10 Clientes'));
+  main.appendChild(topClientesCard);
+
+  async function load() {
+    const anio = Number(anioSel.value);
+    const [facRes, forRes, cliRes] = await Promise.all([
+      sb.from('fact_ventas_mensual').select('mes, venta_neta, venta_bruta_positiva, descuentos, notas_credito, unidades, documentos, linea_id, canal_id, ejecutivo_id, dim_lineas(nombre), dim_canales(nombre), dim_ejecutivos(nombre)').eq('anio', anio),
+      sb.from('forecast_proyecciones').select('monto, escenario, mes, dim_lineas(nombre)').eq('anio', anio),
+      sb.from('fact_ventas_cliente').select('venta_neta, dim_clientes(cliente_codigo, nombre)').eq('anio', anio).order('venta_neta', {ascending:false}).limit(10),
+    ]);
+    const data = facRes.data;
+    kpiWrap.innerHTML = '';
+    if (facRes.error || !data) { kpiWrap.appendChild(el('div',{class:'msg err'}, 'Error cargando datos: '+(facRes.error?.message||''))); return; }
+
+    const tot = data.reduce((a,r)=>({vn:a.vn+Number(r.venta_neta), vbp:a.vbp+Number(r.venta_bruta_positiva), dp:a.dp+Number(r.descuentos), nc:a.nc+Number(r.notas_credito), u:a.u+Number(r.unidades), doc:a.doc+Number(r.documentos)}), {vn:0,vbp:0,dp:0,nc:0,u:0,doc:0});
+    const lineasActivas = new Set(data.map(r=>r.linea_id)).size;
+    const ticketProm = tot.doc ? tot.vn / tot.doc : 0;
+    const kpis = [
+      ['Venta Neta', 'S/ ' + fmtMoney(tot.vn)],
+      ['Venta Bruta', 'S/ ' + fmtMoney(tot.vbp)],
+      ['Descuentos', 'S/ ' + fmtMoney(tot.dp)],
+      ['% Descuento', (tot.vbp ? (tot.dp/tot.vbp*100).toFixed(1) : '0') + '%'],
+      ['Notas de Crédito', 'S/ ' + fmtMoney(tot.nc)],
+      ['Unidades', fmtNum(tot.u)],
+      ['Documentos', fmtNum(tot.doc)],
+      ['Ticket Promedio', 'S/ ' + fmtMoney(ticketProm)],
+      ['Líneas con Venta', String(lineasActivas)],
+    ];
+    kpis.forEach(([l,v]) => kpiWrap.appendChild(el('div',{class:'kpi'}, el('div',{class:'l'},l), el('div',{class:'v'},v))));
+
+    // Chart: por mes
+    const byMonth = Array.from({length:12}, ()=>0);
+    data.forEach(r => byMonth[r.mes-1] += Number(r.venta_neta));
+    if (state.charts.resumen) state.charts.resumen.destroy();
+    state.charts.resumen = new Chart($('#chResumen', chartMonthCard), {
+      type: 'bar',
+      data: { labels: ['Ene','Feb','Mar','Abr','May','Jun','Jul','Ago','Sep','Oct','Nov','Dic'],
+        datasets: [{ label: 'Venta Neta '+anio, data: byMonth, backgroundColor: '#0284c7' }] },
+      options: { responsive:true, maintainAspectRatio:false }
+    });
+
+    // Agrupación por línea
+    const byLinea = {};
+    data.forEach(r => {
+      const k = r.dim_lineas?.nombre || '—';
+      byLinea[k] = byLinea[k] || {vn:0, vbp:0, dp:0, u:0};
+      byLinea[k].vn += Number(r.venta_neta); byLinea[k].vbp += Number(r.venta_bruta_positiva);
+      byLinea[k].dp += Number(r.descuentos); byLinea[k].u += Number(r.unidades);
+    });
+    const lineaEntries = Object.entries(byLinea).sort((a,b)=>b[1].vn-a[1].vn);
+    if (state.charts.linea) state.charts.linea.destroy();
+    state.charts.linea = new Chart($('#chLinea', chartLineaCard), {
+      type: 'bar',
+      data: { labels: lineaEntries.map(e=>e[0]), datasets: [{ label:'Venta Neta', data: lineaEntries.map(e=>e[1].vn), backgroundColor:'#0d9488' }] },
+      options: { indexAxis:'y', responsive:true, maintainAspectRatio:false }
+    });
+
+    // Tabla por línea
+    topLineaCard.querySelectorAll('table').forEach(t=>t.remove());
+    const tblLinea = el('table');
+    tblLinea.appendChild(el('thead',{}, el('tr',{}, ...['Línea','V. Neta','% Desc.','Unidades'].map(h=>el('th',{},h)))));
+    const tbodyLinea = el('tbody');
+    lineaEntries.forEach(([nombre, v]) => tbodyLinea.appendChild(el('tr',{},
+      el('td',{}, nombre), el('td',{class:'num'}, fmtMoney(v.vn)),
+      el('td',{class:'num'}, (v.vbp? (v.dp/v.vbp*100).toFixed(1):'0')+'%'), el('td',{class:'num'}, fmtNum(v.u))
+    )));
+    tblLinea.appendChild(tbodyLinea); topLineaCard.appendChild(tblLinea);
+
+    // Agrupación por canal
+    const byCanal = {};
+    data.forEach(r => { const k = r.dim_canales?.nombre||'—'; byCanal[k] = (byCanal[k]||0) + Number(r.venta_neta); });
+    const canalEntries = Object.entries(byCanal).sort((a,b)=>b[1]-a[1]);
+    if (state.charts.canal) state.charts.canal.destroy();
+    state.charts.canal = new Chart($('#chCanal', chartCanalCard), {
+      type: 'doughnut',
+      data: { labels: canalEntries.map(e=>e[0]), datasets: [{ data: canalEntries.map(e=>e[1]),
+        backgroundColor: ['#0284c7','#0d9488','#4f46e5','#d97706','#dc2626','#16a34a','#64748b','#9333ea'] }] },
+      options: { responsive:true, maintainAspectRatio:false }
+    });
+
+    // Top ejecutivos
+    const byEjec = {};
+    data.forEach(r => { const k = r.dim_ejecutivos?.nombre||'—'; byEjec[k] = (byEjec[k]||0) + Number(r.venta_neta); });
+    const ejecEntries = Object.entries(byEjec).sort((a,b)=>b[1]-a[1]).slice(0,10);
+    topEjecCard.querySelectorAll('table').forEach(t=>t.remove());
+    const tblEjec = el('table');
+    tblEjec.appendChild(el('thead',{}, el('tr',{}, ...['Ejecutivo','V. Neta'].map(h=>el('th',{},h)))));
+    const tbodyEjec = el('tbody');
+    ejecEntries.forEach(([nombre, vn]) => tbodyEjec.appendChild(el('tr',{}, el('td',{}, nombre), el('td',{class:'num'}, fmtMoney(vn)))));
+    tblEjec.appendChild(tbodyEjec); topEjecCard.appendChild(tblEjec);
+
+    // Forecast vs real (por línea, escenario neutral, año completo)
+    const forData = forRes.data || [];
+    const forByLinea = {};
+    forData.filter(f=>f.escenario==='neutral').forEach(f => {
+      const k = f.dim_lineas?.nombre||'—';
+      forByLinea[k] = (forByLinea[k]||0) + Number(f.monto);
+    });
+    const forLabels = Array.from(new Set([...Object.keys(byLinea), ...Object.keys(forByLinea)])).sort((a,b)=>(byLinea[b]?.vn||0)-(byLinea[a]?.vn||0)).slice(0,10);
+    if (state.charts.forecast) state.charts.forecast.destroy();
+    state.charts.forecast = new Chart($('#chForecast', chartForecastCard), {
+      type: 'bar',
+      data: { labels: forLabels, datasets: [
+        { label:'Real', data: forLabels.map(l=>byLinea[l]?.vn||0), backgroundColor:'#0284c7' },
+        { label:'Forecast (neutral)', data: forLabels.map(l=>forByLinea[l]||0), backgroundColor:'#d97706' },
+      ] },
+      options: { responsive:true, maintainAspectRatio:false, scales:{x:{stacked:false}} }
+    });
+    if (!forData.length) chartForecastCard.appendChild(el('div',{class:'small',style:'margin-top:8px'}, 'No hay forecast cargado para este año.'));
+
+    // Top clientes
+    topClientesCard.querySelectorAll('table').forEach(t=>t.remove());
+    const tblCli = el('table');
+    tblCli.appendChild(el('thead',{}, el('tr',{}, ...['Código','Cliente','V. Neta'].map(h=>el('th',{},h)))));
+    const tbodyCli = el('tbody');
+    (cliRes.data||[]).forEach(r => tbodyCli.appendChild(el('tr',{},
+      el('td',{}, r.dim_clientes?.cliente_codigo||''), el('td',{}, r.dim_clientes?.nombre||''), el('td',{class:'num'}, fmtMoney(r.venta_neta))
+    )));
+    tblCli.appendChild(tbodyCli); topClientesCard.appendChild(tblCli);
+    if (!cliRes.data || !cliRes.data.length) topClientesCard.appendChild(el('div',{class:'small',style:'margin-top:8px'}, 'No hay ventas por cliente cargadas para este año.'));
+  }
+  anioSel.addEventListener('change', load);
+  await load();
+}
+
+// ---------- GENERIC CRUD TABLE BUILDER ----------
+function fkSelect(options, labelFn, valueField='id') {
+  const sel = el('select', {});
+  options.forEach(o => sel.appendChild(el('option', {value:o[valueField]}, labelFn(o))));
+  return sel;
+}
+
+async function tabMensual(main) {
+  const anioSel = el('select'); state.dims.anios.forEach(a=>anioSel.appendChild(el('option',{value:a.anio},String(a.anio))));
+  anioSel.value = '2026';
+  const lineaSel = el('select', {}, el('option',{value:''},'Todas'), ...state.dims.lineas.map(l=>el('option',{value:l.id},l.nombre)));
+  main.appendChild(el('div', {class:'filters'},
+    el('label',{class:'hint'},'Año:'), anioSel, el('label',{class:'hint'},'Línea:'), lineaSel
+  ));
+  const toolbar = el('div', {class:'toolbar'}, el('div',{class:'hint'},'Ventas mensuales por línea, canal y ejecutivo'));
+  if (canEdit()) {
+    const addBtn = el('button', {class:'btn'}, '+ Agregar');
+    addBtn.addEventListener('click', () => openMensualModal(null, reload));
+    toolbar.appendChild(addBtn);
+  }
+  main.appendChild(toolbar);
+  const tblWrap = el('div', {class:'card'});
+  main.appendChild(tblWrap);
+
+  async function reload() {
+    let q = sb.from('fact_ventas_mensual').select('id,anio,mes,venta_bruta_positiva,descuentos,notas_credito,venta_neta,unidades,documentos,dim_lineas(nombre),dim_canales(nombre),dim_ejecutivos(nombre)').eq('anio', Number(anioSel.value)).order('mes').limit(500);
+    if (lineaSel.value) q = q.eq('linea_id', Number(lineaSel.value));
+    const { data, error } = await q;
+    tblWrap.innerHTML = '';
+    if (error) { tblWrap.appendChild(el('div',{class:'msg err'}, error.message)); return; }
+    const table = el('table');
+    table.appendChild(el('thead', {}, el('tr', {},
+      ...['Mes','Línea','Canal','Ejecutivo','V. Bruta +','Desc.','N. Crédito','V. Neta','Unid.','Doc.',''].map(h=>el('th',{},h))
+    )));
+    const tbody = el('tbody');
+    (data||[]).forEach(r => {
+      tbody.appendChild(el('tr', {},
+        el('td',{}, String(r.mes)),
+        el('td',{}, r.dim_lineas?.nombre||''),
+        el('td',{}, r.dim_canales?.nombre||''),
+        el('td',{}, r.dim_ejecutivos?.nombre||''),
+        el('td',{class:'num'}, fmtMoney(r.venta_bruta_positiva)),
+        el('td',{class:'num'}, fmtMoney(r.descuentos)),
+        el('td',{class:'num'}, fmtMoney(r.notas_credito)),
+        el('td',{class:'num'}, fmtMoney(r.venta_neta)),
+        el('td',{class:'num'}, fmtNum(r.unidades)),
+        el('td',{class:'num'}, fmtNum(r.documentos)),
+        el('td',{}, rowActions(r, openMensualModal, 'fact_ventas_mensual', reload))
+      ));
+    });
+    table.appendChild(tbody);
+    tblWrap.appendChild(table);
+    if (!data || !data.length) tblWrap.appendChild(el('div',{class:'small',style:'padding:10px'},'Sin registros para este filtro.'));
+  }
+  anioSel.addEventListener('change', reload); lineaSel.addEventListener('change', reload);
+  await reload();
+}
+
+function rowActions(row, openFn, table, reload) {
+  const wrap = el('div', {class:'row-actions'});
+  if (canEdit()) {
+    const e = el('button', {}, 'Editar');
+    e.addEventListener('click', () => openFn(row, reload));
+    wrap.appendChild(e);
+  }
+  if (canDelete()) {
+    const d = el('button', {style:'color:#dc2626'}, 'Borrar');
+    d.addEventListener('click', async () => {
+      if (!confirm('¿Eliminar este registro? Esta acción no se puede deshacer.')) return;
+      const { error } = await sb.from(table).delete().eq('id', row.id);
+      if (error) alert('Error: ' + error.message); else reload();
+    });
+    wrap.appendChild(d);
+  }
+  return wrap;
+}
+
+function modalShell(title, bodyNode, onSave) {
+  const bg = el('div', {class:'modal-bg'});
+  const modal = el('div', {class:'modal'});
+  const msg = el('div');
+  const actions = el('div', {style:'display:flex;gap:8px;margin-top:14px;justify-content:flex-end'});
+  const cancel = el('button', {class:'btn ghost'}, 'Cancelar');
+  cancel.addEventListener('click', () => bg.remove());
+  const save = el('button', {class:'btn'}, 'Guardar');
+  save.addEventListener('click', async () => {
+    save.disabled = true; msg.innerHTML='';
+    try { await onSave(); bg.remove(); }
+    catch (e) { msg.appendChild(el('div',{class:'msg err'}, e.message || 'Error al guardar')); save.disabled=false; }
+  });
+  actions.appendChild(cancel); actions.appendChild(save);
+  modal.appendChild(el('h3', {}, title)); modal.appendChild(msg); modal.appendChild(bodyNode); modal.appendChild(actions);
+  bg.appendChild(modal);
+  bg.addEventListener('click', e => { if (e.target === bg) bg.remove(); });
+  document.body.appendChild(bg);
+}
+
+function numField(label, value) {
+  const inp = el('input', {type:'number', step:'0.01', value: value ?? 0});
+  return { node: el('div',{class:'field'}, el('label',{},label), inp), get: () => Number(inp.value) };
+}
+function intField(label, value) {
+  const inp = el('input', {type:'number', step:'1', value: value ?? 0});
+  return { node: el('div',{class:'field'}, el('label',{},label), inp), get: () => Number(inp.value) };
+}
+function selField(label, options, labelFn, selected) {
+  const sel = fkSelect(options, labelFn); if (selected!=null) sel.value = String(selected);
+  return { node: el('div',{class:'field'}, el('label',{},label), sel), get: () => Number(sel.value) };
+}
+
+function openMensualModal(row, reload) {
+  const anio = intField('Año', row?.anio ?? 2026);
+  const mes = intField('Mes (1-12)', row?.mes ?? 1);
+  const linea = selField('Línea', state.dims.lineas, l=>l.nombre, row?.linea_id);
+  const canal = selField('Canal', state.dims.canales, c=>c.nombre, row?.canal_id);
+  const ejec = selField('Ejecutivo', state.dims.ejecutivos, e=>e.nombre, row?.ejecutivo_id);
+  const vbp = numField('Venta Bruta Positiva', row?.venta_bruta_positiva);
+  const vb = numField('Venta Bruta (total)', row?.venta_bruta ?? row?.venta_bruta_positiva);
+  const dp = numField('Descuentos', row?.descuentos);
+  const nc = numField('Notas de Crédito', row?.notas_credito);
+  const u = intField('Unidades', row?.unidades);
+  const doc = intField('Documentos', row?.documentos);
+  const body = el('div', {}, anio.node, mes.node, linea.node, canal.node, ejec.node, vbp.node, vb.node, dp.node, nc.node, u.node, doc.node);
+  modalShell(row ? 'Editar venta mensual' : 'Nueva venta mensual', body, async () => {
+    const payload = { anio: anio.get(), mes: mes.get(), linea_id: linea.get(), canal_id: canal.get(), ejecutivo_id: ejec.get(),
+      venta_bruta_positiva: vbp.get(), venta_bruta: vb.get(), descuentos: dp.get(), notas_credito: nc.get(), unidades: u.get(), documentos: doc.get() };
+    const q = row ? sb.from('fact_ventas_mensual').update(payload).eq('id', row.id) : sb.from('fact_ventas_mensual').insert(payload);
+    const { error } = await q;
+    if (error) throw error;
+    reload();
+  });
+}
+
+// ---------- PRODUCTO ----------
+async function tabProducto(main) {
+  const anioSel = el('select'); state.dims.anios.forEach(a=>anioSel.appendChild(el('option',{value:a.anio},String(a.anio))));
+  anioSel.value = '2026';
+  main.appendChild(el('div', {class:'filters'}, el('label',{class:'hint'},'Año:'), anioSel));
+  const toolbar = el('div', {class:'toolbar'}, el('div',{class:'hint'},'Ventas por producto'));
+  if (canEdit()) { const b = el('button',{class:'btn'},'+ Agregar'); b.addEventListener('click', ()=>openProductoModal(null, reload)); toolbar.appendChild(b); }
+  main.appendChild(toolbar);
+  const kpiWrap = el('div', {class:'kpis'}); main.appendChild(kpiWrap);
+  const tblWrap = el('div', {class:'card'}); main.appendChild(tblWrap);
+  async function reload() {
+    const { data, error } = await sb.from('fact_ventas_producto').select('id,anio,venta_neta,venta_bruta_positiva,descuentos,unidades,dim_lineas(nombre),dim_canales(nombre),dim_productos(sku_codigo,nombre)').eq('anio', Number(anioSel.value)).order('venta_neta', {ascending:false}).limit(300);
+    tblWrap.innerHTML = ''; kpiWrap.innerHTML = '';
+    if (error) { tblWrap.appendChild(el('div',{class:'msg err'}, error.message)); return; }
+    if (data && data.length) {
+      const tot = data.reduce((a,r)=>({vn:a.vn+Number(r.venta_neta), u:a.u+Number(r.unidades)}), {vn:0,u:0});
+      const top = data[0];
+      [['Venta Neta Total','S/ '+fmtMoney(tot.vn)], ['Unidades Totales', fmtNum(tot.u)],
+       ['Producto #1', top?.dim_productos?.nombre||'—'], ['SKUs con Venta', String(data.length)]
+      ].forEach(([l,v])=>kpiWrap.appendChild(el('div',{class:'kpi'}, el('div',{class:'l'},l), el('div',{class:'v',style:'font-size:15px'},v))));
+    }
+    const table = el('table');
+    table.appendChild(el('thead',{}, el('tr',{}, ...['Línea','Canal','SKU','Producto','V. Neta','V. Bruta +','Desc.','Unid.',''].map(h=>el('th',{},h)))));
+    const tbody = el('tbody');
+    (data||[]).forEach(r => tbody.appendChild(el('tr',{},
+      el('td',{}, r.dim_lineas?.nombre||''), el('td',{}, r.dim_canales?.nombre||''),
+      el('td',{}, r.dim_productos?.sku_codigo||''), el('td',{}, r.dim_productos?.nombre||''),
+      el('td',{class:'num'}, fmtMoney(r.venta_neta)), el('td',{class:'num'}, fmtMoney(r.venta_bruta_positiva)),
+      el('td',{class:'num'}, fmtMoney(r.descuentos)), el('td',{class:'num'}, fmtNum(r.unidades)),
+      el('td',{}, rowActions(r, openProductoModal, 'fact_ventas_producto', reload))
+    )));
+    table.appendChild(tbody); tblWrap.appendChild(table);
+  }
+  anioSel.addEventListener('change', reload);
+  await reload();
+}
+function openProductoModal(row, reload) {
+  const anio = intField('Año', row?.anio ?? 2026);
+  const linea = selField('Línea', state.dims.lineas, l=>l.nombre, row?.linea_id);
+  const canal = selField('Canal', state.dims.canales, c=>c.nombre, row?.canal_id);
+  const prod = selField('Producto', state.dims.productos, p=>`${p.sku_codigo} - ${p.nombre}`, row?.producto_id);
+  const vn = numField('Venta Neta', row?.venta_neta);
+  const vb = numField('Venta Bruta', row?.venta_bruta ?? row?.venta_neta);
+  const vbp = numField('Venta Bruta Positiva', row?.venta_bruta_positiva ?? row?.venta_neta);
+  const dp = numField('Descuentos', row?.descuentos);
+  const u = intField('Unidades', row?.unidades);
+  const body = el('div', {}, anio.node, linea.node, canal.node, prod.node, vn.node, vb.node, vbp.node, dp.node, u.node);
+  modalShell(row ? 'Editar venta por producto' : 'Nueva venta por producto', body, async () => {
+    const payload = { anio: anio.get(), linea_id: linea.get(), canal_id: canal.get(), producto_id: prod.get(),
+      venta_neta: vn.get(), venta_bruta: vb.get(), venta_bruta_positiva: vbp.get(), descuentos: dp.get(), unidades: u.get() };
+    const q = row ? sb.from('fact_ventas_producto').update(payload).eq('id', row.id) : sb.from('fact_ventas_producto').insert(payload);
+    const { error } = await q; if (error) throw error; reload();
+  });
+}
+
+// ---------- CLIENTE ----------
+async function tabCliente(main) {
+  const anioSel = el('select'); state.dims.anios.forEach(a=>anioSel.appendChild(el('option',{value:a.anio},String(a.anio))));
+  anioSel.value = '2026';
+  main.appendChild(el('div', {class:'filters'}, el('label',{class:'hint'},'Año:'), anioSel));
+  const toolbar = el('div', {class:'toolbar'}, el('div',{class:'hint'},'Ventas por cliente'));
+  if (canEdit()) { const b = el('button',{class:'btn'},'+ Agregar'); b.addEventListener('click', ()=>openClienteModal(null, reload)); toolbar.appendChild(b); }
+  main.appendChild(toolbar);
+  const kpiWrap = el('div', {class:'kpis'}); main.appendChild(kpiWrap);
+  const tblWrap = el('div', {class:'card'}); main.appendChild(tblWrap);
+  async function reload() {
+    const { data, error } = await sb.from('fact_ventas_cliente').select('id,anio,venta_neta,venta_bruta_positiva,descuentos,documentos,dim_canales(nombre),dim_lineas(nombre),dim_clientes(cliente_codigo,nombre)').eq('anio', Number(anioSel.value)).order('venta_neta', {ascending:false}).limit(300);
+    tblWrap.innerHTML = ''; kpiWrap.innerHTML = '';
+    if (error) { tblWrap.appendChild(el('div',{class:'msg err'}, error.message)); return; }
+    if (data && data.length) {
+      const tot = data.reduce((a,r)=>({vn:a.vn+Number(r.venta_neta), doc:a.doc+Number(r.documentos)}), {vn:0,doc:0});
+      const top = data[0];
+      [['Venta Neta Total','S/ '+fmtMoney(tot.vn)], ['Documentos Totales', fmtNum(tot.doc)],
+       ['Cliente #1', top?.dim_clientes?.nombre||'—'], ['Clientes con Venta', String(data.length)]
+      ].forEach(([l,v])=>kpiWrap.appendChild(el('div',{class:'kpi'}, el('div',{class:'l'},l), el('div',{class:'v',style:'font-size:15px'},v))));
+    }
+    const table = el('table');
+    table.appendChild(el('thead',{}, el('tr',{}, ...['Canal','Línea','Código','Cliente','V. Neta','V. Bruta +','Desc.','Doc.',''].map(h=>el('th',{},h)))));
+    const tbody = el('tbody');
+    (data||[]).forEach(r => tbody.appendChild(el('tr',{},
+      el('td',{}, r.dim_canales?.nombre||''), el('td',{}, r.dim_lineas?.nombre||''),
+      el('td',{}, r.dim_clientes?.cliente_codigo||''), el('td',{}, r.dim_clientes?.nombre||''),
+      el('td',{class:'num'}, fmtMoney(r.venta_neta)), el('td',{class:'num'}, fmtMoney(r.venta_bruta_positiva)),
+      el('td',{class:'num'}, fmtMoney(r.descuentos)), el('td',{class:'num'}, fmtNum(r.documentos)),
+      el('td',{}, rowActions(r, openClienteModal, 'fact_ventas_cliente', reload))
+    )));
+    table.appendChild(tbody); tblWrap.appendChild(table);
+  }
+  anioSel.addEventListener('change', reload);
+  await reload();
+}
+function openClienteModal(row, reload) {
+  const anio = intField('Año', row?.anio ?? 2026);
+  const canal = selField('Canal', state.dims.canales, c=>c.nombre, row?.canal_id);
+  const linea = selField('Línea', state.dims.lineas, l=>l.nombre, row?.linea_id);
+  const cli = selField('Cliente', state.dims.clientes, c=>`${c.cliente_codigo} - ${c.nombre}`, row?.cliente_id);
+  const vn = numField('Venta Neta', row?.venta_neta);
+  const vbp = numField('Venta Bruta Positiva', row?.venta_bruta_positiva ?? row?.venta_neta);
+  const dp = numField('Descuentos', row?.descuentos);
+  const doc = intField('Documentos', row?.documentos);
+  const body = el('div', {}, anio.node, canal.node, linea.node, cli.node, vn.node, vbp.node, dp.node, doc.node);
+  modalShell(row ? 'Editar venta por cliente' : 'Nueva venta por cliente', body, async () => {
+    const payload = { anio: anio.get(), canal_id: canal.get(), linea_id: linea.get(), cliente_id: cli.get(),
+      venta_neta: vn.get(), venta_bruta_positiva: vbp.get(), descuentos: dp.get(), documentos: doc.get() };
+    const q = row ? sb.from('fact_ventas_cliente').update(payload).eq('id', row.id) : sb.from('fact_ventas_cliente').insert(payload);
+    const { error } = await q; if (error) throw error; reload();
+  });
+}
+
+// ---------- FORECAST ----------
+async function tabForecast(main) {
+  const toolbar = el('div', {class:'toolbar'}, el('div',{class:'hint'},'Proyecciones por línea y escenario'));
+  if (canEdit()) { const b = el('button',{class:'btn'},'+ Agregar'); b.addEventListener('click', ()=>openForecastModal(null, reload)); toolbar.appendChild(b); }
+  main.appendChild(toolbar);
+  const tblWrap = el('div', {class:'card'}); main.appendChild(tblWrap);
+  async function reload() {
+    const { data, error } = await sb.from('forecast_proyecciones').select('id,anio,mes,escenario,monto,dim_lineas(nombre)').order('anio').order('escenario');
+    tblWrap.innerHTML = '';
+    if (error) { tblWrap.appendChild(el('div',{class:'msg err'}, error.message)); return; }
+    const table = el('table');
+    table.appendChild(el('thead',{}, el('tr',{}, ...['Línea','Año','Mes','Escenario','Monto',''].map(h=>el('th',{},h)))));
+    const tbody = el('tbody');
+    (data||[]).forEach(r => tbody.appendChild(el('tr',{},
+      el('td',{}, r.dim_lineas?.nombre||''), el('td',{}, String(r.anio)), el('td',{}, r.mes??'Año completo'),
+      el('td',{}, r.escenario), el('td',{class:'num'}, fmtMoney(r.monto)),
+      el('td',{}, rowActions(r, openForecastModal, 'forecast_proyecciones', reload))
+    )));
+    table.appendChild(tbody); tblWrap.appendChild(table);
+  }
+  await reload();
+}
+function openForecastModal(row, reload) {
+  const linea = selField('Línea', state.dims.lineas, l=>l.nombre, row?.linea_id);
+  const anio = intField('Año', row?.anio ?? 2027);
+  const mesInp = el('input', {type:'number', min:1, max:12, placeholder:'vacío = año completo', value: row?.mes ?? ''});
+  const escSel = el('select', {}, ...['pesimista','neutral','optimista'].map(v=>el('option',{value:v},v)));
+  if (row?.escenario) escSel.value = row.escenario;
+  const monto = numField('Monto (S/)', row?.monto);
+  const body = el('div', {}, linea.node, anio.node,
+    el('div',{class:'field'}, el('label',{},'Mes (opcional)'), mesInp),
+    el('div',{class:'field'}, el('label',{},'Escenario'), escSel), monto.node);
+  modalShell(row ? 'Editar forecast' : 'Nuevo forecast', body, async () => {
+    const payload = { linea_id: linea.get(), anio: anio.get(), mes: mesInp.value ? Number(mesInp.value) : null, escenario: escSel.value, monto: monto.get() };
+    const q = row ? sb.from('forecast_proyecciones').update(payload).eq('id', row.id) : sb.from('forecast_proyecciones').insert(payload);
+    const { error } = await q; if (error) throw error; reload();
+  });
+}
+
+// ---------- CATALOGOS ----------
+async function tabCatalogos(main) {
+  const sub = ['lineas','canales','ejecutivos','productos','clientes'];
+  const labels = {lineas:'Líneas', canales:'Canales', ejecutivos:'Ejecutivos', productos:'Productos', clientes:'Clientes'};
+  const tables = {lineas:'dim_lineas', canales:'dim_canales', ejecutivos:'dim_ejecutivos', productos:'dim_productos', clientes:'dim_clientes'};
+  let current = 'lineas';
+  const switchBar = el('div', {class:'tabs-switch'});
+  sub.forEach(s => {
+    const b = el('button', {class: s===current?'active':''}, labels[s]);
+    b.addEventListener('click', () => { current = s; switchBar.querySelectorAll('button').forEach(x=>x.classList.remove('active')); b.classList.add('active'); draw(); });
+    switchBar.appendChild(b);
+  });
+  main.appendChild(switchBar);
+  const body = el('div'); main.appendChild(body);
+
+  async function draw() {
+    body.innerHTML = '';
+    const toolbar = el('div', {class:'toolbar'}, el('div',{class:'hint'}, labels[current]));
+    if (canEdit()) { const b = el('button',{class:'btn'},'+ Agregar'); b.addEventListener('click', ()=>openCatalogoModal(current, null, draw)); toolbar.appendChild(b); }
+    body.appendChild(toolbar);
+    const tblWrap = el('div', {class:'card'}); body.appendChild(tblWrap);
+    const { data, error } = await sb.from(tables[current]).select('*').order(current==='clientes'?'cliente_codigo':(current==='productos'?'sku_codigo':'nombre'));
+    if (error) { tblWrap.appendChild(el('div',{class:'msg err'}, error.message)); return; }
+    const table = el('table');
+    let headers, rowFn;
+    if (current === 'productos') { headers = ['SKU','Nombre','Activo','']; rowFn = r => [r.sku_codigo, r.nombre, r.activo?'Sí':'No']; }
+    else if (current === 'clientes') { headers = ['Código','Nombre','Activo','']; rowFn = r => [r.cliente_codigo, r.nombre, r.activo?'Sí':'No']; }
+    else { headers = ['Nombre','Activo','']; rowFn = r => [r.nombre, r.activo?'Sí':'No']; }
+    table.appendChild(el('thead',{}, el('tr',{}, ...headers.map(h=>el('th',{},h)))));
+    const tbody = el('tbody');
+    (data||[]).forEach(r => {
+      const cells = rowFn(r).map(v=>el('td',{},String(v)));
+      tbody.appendChild(el('tr',{}, ...cells, el('td',{}, rowActions(r, (row,reload)=>openCatalogoModal(current,row,reload), tables[current], draw))));
+    });
+    table.appendChild(tbody); tblWrap.appendChild(table);
+  }
+  await draw();
+}
+function openCatalogoModal(kind, row, reload) {
+  const fields = [];
+  let nombreField, codigoField, activoField;
+  if (kind === 'productos') {
+    codigoField = { node: el('div',{class:'field'}, el('label',{},'Código SKU'), (()=>{const i=el('input',{value:row?.sku_codigo||''}); codigoField_inp=i; return i;})()) };
+  }
+  const nameLabel = kind === 'productos' ? 'Nombre del producto' : (kind === 'clientes' ? 'Nombre del cliente' : 'Nombre');
+  const nameInp = el('input', {value: row?.nombre || ''});
+  let codInp, codigoInpEl;
+  if (kind === 'productos') { codInp = el('input', {value: row?.sku_codigo || ''}); }
+  if (kind === 'clientes') { codInp = el('input', {value: row?.cliente_codigo || ''}); }
+  const activoInp = el('input', {type:'checkbox'}); activoInp.checked = row ? !!row.activo : true;
+  const body = el('div');
+  if (codInp) body.appendChild(el('div',{class:'field'}, el('label',{}, kind==='productos'?'Código SKU':'Código de cliente'), codInp));
+  body.appendChild(el('div',{class:'field'}, el('label',{}, nameLabel), nameInp));
+  body.appendChild(el('div',{class:'field'}, el('label',{}, el('input',{type:'checkbox', ...(activoInp.checked?{checked:'checked'}:{})}), ' Activo')));
+  const activoCheck = body.querySelector('input[type=checkbox]');
+  const tables = {lineas:'dim_lineas', canales:'dim_canales', ejecutivos:'dim_ejecutivos', productos:'dim_productos', clientes:'dim_clientes'};
+  modalShell(row ? 'Editar' : 'Agregar', body, async () => {
+    const payload = { nombre: nameInp.value, activo: activoCheck.checked };
+    if (kind === 'productos') payload.sku_codigo = codInp.value;
+    if (kind === 'clientes') payload.cliente_codigo = codInp.value;
+    const q = row ? sb.from(tables[kind]).update(payload).eq('id', row.id) : sb.from(tables[kind]).insert(payload);
+    const { error } = await q; if (error) throw error;
+    await loadDims();
+    reload();
+  });
+}
+
+// ---------- USUARIOS (admin) ----------
+async function tabUsuarios(main) {
+  main.appendChild(el('div', {class:'hint', style:'margin-bottom:10px'}, 'Aprueba usuarios nuevos y asigna su rol.'));
+  const tblWrap = el('div', {class:'card'}); main.appendChild(tblWrap);
+  async function reload() {
+    const { data, error } = await sb.from('perfiles').select('*').order('created_at', {ascending:false});
+    tblWrap.innerHTML = '';
+    if (error) { tblWrap.appendChild(el('div',{class:'msg err'}, error.message)); return; }
+    const table = el('table');
+    table.appendChild(el('thead',{}, el('tr',{}, ...['Nombre','Correo','Rol','Activo',''].map(h=>el('th',{},h)))));
+    const tbody = el('tbody');
+    (data||[]).forEach(r => {
+      const rolSel = el('select', {}, ...['lector','editor','admin'].map(v=>el('option',{value:v},v)));
+      rolSel.value = r.rol;
+      const activoChk = el('input', {type:'checkbox'}); activoChk.checked = r.activo;
+      const saveBtn = el('button', {class:'btn', style:'padding:4px 10px;font-size:12px'}, 'Guardar');
+      saveBtn.addEventListener('click', async () => {
+        const { error } = await sb.from('perfiles').update({ rol: rolSel.value, activo: activoChk.checked }).eq('id', r.id);
+        if (error) alert(error.message); else reload();
+      });
+      tbody.appendChild(el('tr',{},
+        el('td',{}, r.nombre||''), el('td',{}, r.email),
+        el('td',{}, rolSel), el('td',{}, activoChk), el('td',{}, saveBtn)
+      ));
+    });
+    table.appendChild(tbody); tblWrap.appendChild(table);
+  }
+  await reload();
+}
+
+// ---------- AUDITORIA (admin) ----------
+async function tabAuditoria(main) {
+  main.appendChild(el('div', {class:'hint', style:'margin-bottom:10px'}, 'Últimos 200 cambios registrados en el sistema.'));
+  const tblWrap = el('div', {class:'card'}); main.appendChild(tblWrap);
+  const { data, error } = await sb.from('bitacora_auditoria').select('*').order('fecha', {ascending:false}).limit(200);
+  if (error) { tblWrap.appendChild(el('div',{class:'msg err'}, error.message)); return; }
+  const table = el('table');
+  table.appendChild(el('thead',{}, el('tr',{}, ...['Fecha','Usuario','Tabla','Acción','Registro'].map(h=>el('th',{},h)))));
+  const tbody = el('tbody');
+  (data||[]).forEach(r => tbody.appendChild(el('tr',{},
+    el('td',{}, new Date(r.fecha).toLocaleString('es-PE')), el('td',{}, r.usuario_email||''),
+    el('td',{}, r.tabla), el('td',{}, r.accion), el('td',{}, r.registro_id||'')
+  )));
+  table.appendChild(tbody); tblWrap.appendChild(table);
+}
+
+init();
+</script>
+</body>
+</html>
