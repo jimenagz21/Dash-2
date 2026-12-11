@@ -236,46 +236,202 @@ async function renderMain(main) {
   await fns[state.tab](main);
 }
 
-// ---------- RESUMEN ----------
+// ---------- RESUMEN EJECUTIVO & FORECAST ----------
 async function tabResumen(main) {
-  const anios = state.dims.anios.map(a=>a.anio);
-  const anioSel = el('select', {}, ...anios.map(a => el('option', {value:a}, String(a))));
-  anioSel.value = String(Math.max(...anios.filter(a=>a<=2026)));
-  main.appendChild(el('div', {class:'filters'}, el('label',{class:'hint'},'Año: '), anioSel));
-  const kpiWrap = el('div', {class:'kpis'});
-  const chartWrap = el('div', {class:'card'}, el('div',{class:'chart-wrap'}, el('canvas',{id:'chResumen'})));
-  main.appendChild(kpiWrap); main.appendChild(chartWrap);
+  const anios = state.dims.anios.map(a=>a.anio).sort((a,b)=>a-b);
+  const anioBase = Math.max(...anios.filter(a => a <= 2026));
+  const filtros = { escenario: 'optimista', linea: '', canal: '', ejec: '', trimestre: '' };
+
+  const scenBtns = {};
+  const scenBar = el('div', {style:'display:flex;gap:6px'});
+  ['pesimista','neutral','optimista'].forEach(s => {
+    const b = el('button', {class:'tabs-switch-btn ' + (s===filtros.escenario?'active':''), style:'padding:6px 12px;border-radius:8px;border:1px solid var(--border);background:'+(s===filtros.escenario?'var(--primary)':'#fff')+';color:'+(s===filtros.escenario?'#fff':'#000')+';font-size:12px;font-weight:600'}, s.charAt(0).toUpperCase()+s.slice(1));
+    b.addEventListener('click', () => { filtros.escenario = s; Object.values(scenBtns).forEach(x=>{x.style.background='#fff';x.style.color='#000'}); b.style.background='var(--primary)'; b.style.color='#fff'; load(); });
+    scenBtns[s] = b; scenBar.appendChild(b);
+  });
+
+  const lineaSel = el('select', {}, el('option',{value:''},'Todas las Líneas'), ...state.dims.lineas.map(l=>el('option',{value:l.id},l.nombre)));
+  const canalSel = el('select', {}, el('option',{value:''},'Todos los Canales'), ...state.dims.canales.map(c=>el('option',{value:c.id},c.nombre)));
+  const ejecSel = el('select', {}, el('option',{value:''},'Todos los Ejecutivos'), ...state.dims.ejecutivos.map(e=>el('option',{value:e.id},e.nombre)));
+  const trimSel = el('select', {}, el('option',{value:''},'Todos los Trimestres'), ...[1,2,3,4].map(q=>el('option',{value:q},'Trimestre '+q)));
+  const clearBtn = el('button', {class:'btn ghost'}, 'Limpiar Filtros');
+  clearBtn.addEventListener('click', () => { lineaSel.value=''; canalSel.value=''; ejecSel.value=''; trimSel.value=''; load(); });
+  [lineaSel, canalSel, ejecSel, trimSel].forEach(s => s.addEventListener('change', load));
+
+  const filterCard = el('div', {class:'card'},
+    el('div', {style:'display:grid;grid-template-columns:repeat(5,1fr) auto;gap:14px;align-items:end'},
+      el('div', {}, el('div',{class:'hint',style:'margin-bottom:4px'},'ESCENARIO DE PROYECCIÓN'), scenBar),
+      el('div', {}, el('div',{class:'hint',style:'margin-bottom:4px'},'TRIMESTRE'), trimSel),
+      el('div', {}, el('div',{class:'hint',style:'margin-bottom:4px'},'LÍNEA DE NEGOCIO'), lineaSel),
+      el('div', {}, el('div',{class:'hint',style:'margin-bottom:4px'},'CANAL COMERCIAL'), canalSel),
+      el('div', {}, el('div',{class:'hint',style:'margin-bottom:4px'},'EJECUTIVO COMERCIAL'), ejecSel),
+      clearBtn
+    )
+  );
+  main.appendChild(filterCard);
+
+  const kpiWrap = el('div', {class:'kpis'}); main.appendChild(kpiWrap);
+
+  const chartsGrid = el('div', {style:'display:grid;grid-template-columns:1fr 1fr;gap:16px'});
+  const trajCard = el('div', {class:'card'}, el('h3',{style:'margin-top:0;font-size:14px'},'Trayectoria Histórica y Proyección Anual'),
+    el('div',{class:'small',style:'margin-bottom:8px'}, 'Venta neta real vs. escenarios Pesimista, Neutral y Optimista'),
+    el('div',{class:'chart-wrap'}, el('canvas',{id:'chTraj'})));
+  const seasCard = el('div', {class:'card'}, el('h3',{style:'margin-top:0;font-size:14px'},'Estacionalidad Mensual Comparada'),
+    el('div',{class:'small',style:'margin-bottom:8px'}, 'Años recientes vs. año en curso + cierre proyectado'),
+    el('div',{class:'chart-wrap'}, el('canvas',{id:'chSeas'})));
+  chartsGrid.appendChild(trajCard); chartsGrid.appendChild(seasCard);
+  main.appendChild(chartsGrid);
+
+  const matrixCard = el('div', {class:'card', style:'margin-top:16px'},
+    el('h3',{style:'margin-top:0;font-size:14px'},'Matriz de Pronóstico por Línea de Negocio'),
+    el('div',{class:'small',style:'margin-bottom:8px'}, 'Real, cierre estimado del año en curso y pronóstico del año siguiente, por escenario'));
+  main.appendChild(matrixCard);
+
+  const extraGrid = el('div', {style:'display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:16px'});
+  const topEjecCard = el('div', {class:'card'}, el('h3',{style:'margin-top:0;font-size:14px'},'Top 10 Ejecutivos (año en curso)'));
+  const topClientesCard = el('div', {class:'card'}, el('h3',{style:'margin-top:0;font-size:14px'},'Top 10 Clientes (año en curso)'));
+  extraGrid.appendChild(topEjecCard); extraGrid.appendChild(topClientesCard);
+  main.appendChild(extraGrid);
+
+  function matchesTrim(mes) {
+    if (!trimSel.value) return true;
+    const q = Number(trimSel.value);
+    return Math.ceil(mes/3) === q;
+  }
+
+  async function fetchActual(anio) {
+    let q = sb.from('fact_ventas_mensual').select('mes, venta_neta, linea_id, canal_id, ejecutivo_id, dim_lineas(nombre), dim_ejecutivos(nombre)').eq('anio', anio);
+    if (lineaSel.value) q = q.eq('linea_id', Number(lineaSel.value));
+    if (canalSel.value) q = q.eq('canal_id', Number(canalSel.value));
+    if (ejecSel.value) q = q.eq('ejecutivo_id', Number(ejecSel.value));
+    const { data, error } = await q;
+    if (error || !data) return [];
+    return data.filter(r => matchesTrim(r.mes));
+  }
+  async function fetchForecast(anio, mes) {
+    let q = sb.from('forecast_proyecciones').select('monto, escenario, mes, linea_id, dim_lineas(nombre)').eq('anio', anio);
+    if (mes === null) q = q.is('mes', null); else q = q.eq('mes', mes);
+    if (lineaSel.value) q = q.eq('linea_id', Number(lineaSel.value));
+    const { data, error } = await q;
+    return error ? [] : (data||[]);
+  }
+  const sum = (arr, f) => arr.reduce((a,r)=>a+f(r), 0);
+  const byEscenario = (arr, esc) => arr.filter(r=>r.escenario===esc);
 
   async function load() {
-    const anio = Number(anioSel.value);
-    const { data, error } = await sb.from('fact_ventas_mensual').select('mes, venta_neta, venta_bruta_positiva, descuentos, unidades, documentos, linea_id').eq('anio', anio);
     kpiWrap.innerHTML = '';
-    if (error || !data) { kpiWrap.appendChild(el('div',{class:'msg err'}, 'Error cargando datos: '+(error?.message||''))); return; }
-    const tot = data.reduce((a,r)=>({vn:a.vn+Number(r.venta_neta), vbp:a.vbp+Number(r.venta_bruta_positiva), dp:a.dp+Number(r.descuentos), u:a.u+Number(r.unidades), doc:a.doc+Number(r.documentos)}), {vn:0,vbp:0,dp:0,u:0,doc:0});
-    const kpis = [
-      ['Venta Neta', 'S/ ' + fmtMoney(tot.vn)],
-      ['Venta Bruta', 'S/ ' + fmtMoney(tot.vbp)],
-      ['Descuentos', 'S/ ' + fmtMoney(tot.dp)],
-      ['% Descuento', (tot.vbp ? (tot.dp/tot.vbp*100).toFixed(1) : '0') + '%'],
-      ['Unidades', fmtNum(tot.u)],
-      ['Documentos', fmtNum(tot.doc)],
-    ];
-    kpis.forEach(([l,v]) => kpiWrap.appendChild(el('div',{class:'kpi'}, el('div',{class:'l'},l), el('div',{class:'v'},v))));
+    const anioAnt = anioBase - 1;
+    const anioSig = anioBase + 1;
+    const escActivo = filtros.escenario;
 
-    const byMonth = Array.from({length:12}, (_,i)=>0);
-    data.forEach(r => byMonth[r.mes-1] += Number(r.venta_neta));
-    if (state.charts.resumen) state.charts.resumen.destroy();
-    const ctx = $('#chResumen', chartWrap);
-    state.charts.resumen = new Chart(ctx, {
-      type: 'bar',
-      data: { labels: ['Ene','Feb','Mar','Abr','May','Jun','Jul','Ago','Sep','Oct','Nov','Dic'],
-        datasets: [{ label: 'Venta Neta '+anio, data: byMonth, backgroundColor: '#0284c7' }] },
+    const [actualBase, actualAnt, dicForecastAll, anioSigForecastAll] = await Promise.all([
+      fetchActual(anioBase), fetchActual(anioAnt), fetchForecast(anioBase, 12), fetchForecast(anioSig, null)
+    ]);
+
+    const ytd = sum(actualBase, r=>Number(r.venta_neta));
+    const dicE = sum(byEscenario(dicForecastAll, escActivo), r=>Number(r.monto));
+    const cierreBase = ytd + dicE;
+    const pronSig = sum(byEscenario(anioSigForecastAll, escActivo), r=>Number(r.monto));
+    const pronSigOpt = sum(byEscenario(anioSigForecastAll,'optimista'), r=>Number(r.monto));
+    const pronSigPes = sum(byEscenario(anioSigForecastAll,'pesimista'), r=>Number(r.monto));
+    const brecha = pronSigOpt - pronSigPes;
+    const ventaAnt = sum(actualAnt, r=>Number(r.venta_neta));
+    const varCierre = ventaAnt ? ((cierreBase-ventaAnt)/ventaAnt*100) : 0;
+    const varSig = cierreBase ? ((pronSig-cierreBase)/cierreBase*100) : 0;
+
+    const kpis = [
+      ['Venta Real '+anioBase+' YTD', 'S/ '+fmtMoney(ytd), (varCierre>=0?'+':'')+varCierre.toFixed(1)+'% vs '+anioAnt],
+      ['Cierre '+anioBase+'E ('+escActivo+')', 'S/ '+fmtMoney(cierreBase), 'Dic E: S/ '+fmtMoney(dicE)],
+      ['Pronóstico '+anioSig+'E ('+escActivo+')', 'S/ '+fmtMoney(pronSig), (varSig>=0?'+':'')+varSig.toFixed(1)+'% vs '+anioBase+'E'],
+      ['Brecha de Escenario '+anioSig, 'S/ '+fmtMoney(brecha), 'Optimista − Pesimista'],
+    ];
+    kpis.forEach(([l,v,sub]) => kpiWrap.appendChild(el('div',{class:'kpi'}, el('div',{class:'l'},l), el('div',{class:'v'},v), el('div',{class:'small',style:'margin-top:4px'},sub))));
+
+    // Trayectoria histórica + proyección
+    const histYears = anios.filter(a => a >= anioBase-2 && a <= anioBase);
+    const actualByYear = {};
+    for (const y of histYears) { actualByYear[y] = sum(await fetchActual(y), r=>Number(r.venta_neta)); }
+    const sigForecast = { pesimista: pronSigPes, neutral: sum(byEscenario(anioSigForecastAll,'neutral'), r=>Number(r.monto)), optimista: pronSigOpt };
+    const labels = [...histYears.map(y=>y+' Real'), anioBase+'E Cierre', anioSig+'E Pronóstico'];
+    const barData = [...histYears.map(y=>actualByYear[y]), cierreBase, pronSig];
+    const techoOpt = [...histYears.map(()=>null), cierreBase, sigForecast.optimista];
+    const pisoPes = [...histYears.map(()=>null), cierreBase, sigForecast.pesimista];
+    if (state.charts.traj) state.charts.traj.destroy();
+    state.charts.traj = new Chart($('#chTraj', trajCard), {
+      data: { labels, datasets: [
+        { type:'bar', label:'Real / Escenario Activo', data: barData, backgroundColor: '#4f46e5' },
+        { type:'line', label:'Techo Optimista', data: techoOpt, borderColor:'#16a34a', borderDash:[4,4], spanGaps:true, pointRadius:4 },
+        { type:'line', label:'Piso Pesimista', data: pisoPes, borderColor:'#dc2626', borderDash:[4,4], spanGaps:true, pointRadius:4 },
+      ]},
       options: { responsive:true, maintainAspectRatio:false }
     });
+
+    // Estacionalidad mensual comparada
+    const [mAnt2, mAnt1] = await Promise.all([fetchActual(anioBase-2), fetchActual(anioAnt)]);
+    const monthlySeries = (arr) => { const m = Array(12).fill(0); arr.forEach(r=>m[r.mes-1]+=Number(r.venta_neta)); return m; };
+    const mBaseActual = monthlySeries(actualBase);
+    const dicEscMonthly = Array(12).fill(null);
+    const dicMonto = sum(byEscenario(dicForecastAll, escActivo), r=>Number(r.monto));
+    if (dicMonto) dicEscMonthly[11] = dicMonto;
+    const mBaseCombo = mBaseActual.map((v,i)=> i===11 && !v && dicEscMonthly[11] ? dicEscMonthly[11] : (v||null));
+    if (state.charts.seas) state.charts.seas.destroy();
+    state.charts.seas = new Chart($('#chSeas', seasCard), {
+      type:'line',
+      data: { labels:['Ene','Feb','Mar','Abr','May','Jun','Jul','Ago','Sep','Oct','Nov','Dic'], datasets: [
+        { label: (anioBase-2)+' Real', data: monthlySeries(mAnt2), borderColor:'#d97706', tension:.3 },
+        { label: anioAnt+' Real', data: monthlySeries(mAnt1), borderColor:'#0284c7', tension:.3 },
+        { label: anioBase+' Real + Dic E', data: mBaseCombo, borderColor:'#16a34a', tension:.3, spanGaps:true },
+      ]},
+      options: { responsive:true, maintainAspectRatio:false }
+    });
+
+    // Matriz por línea
+    matrixCard.querySelectorAll('table, .msg').forEach(t=>t.remove());
+    const lineasToShow = lineaSel.value ? state.dims.lineas.filter(l=>String(l.id)===lineaSel.value) : state.dims.lineas;
+    const byLineaAnt = {}; actualAnt.forEach(r=>{ byLineaAnt[r.linea_id]=(byLineaAnt[r.linea_id]||0)+Number(r.venta_neta); });
+    const byLineaYtd = {}; actualBase.forEach(r=>{ byLineaYtd[r.linea_id]=(byLineaYtd[r.linea_id]||0)+Number(r.venta_neta); });
+    const byLineaDic = {}; dicForecastAll.forEach(r=>{ if(!byLineaDic[r.linea_id]) byLineaDic[r.linea_id]={}; byLineaDic[r.linea_id][r.escenario]=Number(r.monto); });
+    const byLineaSig = {}; anioSigForecastAll.forEach(r=>{ if(!byLineaSig[r.linea_id]) byLineaSig[r.linea_id]={}; byLineaSig[r.linea_id][r.escenario]=Number(r.monto); });
+    const table = el('table');
+    table.appendChild(el('thead',{}, el('tr',{}, ...['Línea', anioAnt+' Real', anioBase+' YTD', 'Dic '+anioBase+'E ('+escActivo+')', 'Cierre '+anioBase+'E', anioSig+'E Pesimista', anioSig+'E Neutral', anioSig+'E Optimista', 'Var% Sig. vs Cierre'].map(h=>el('th',{},h)))));
+    const tbody = el('tbody');
+    const rows = lineasToShow.map(l => {
+      const ant = byLineaAnt[l.id]||0, ytdL = byLineaYtd[l.id]||0, dicL = (byLineaDic[l.id]||{})[escActivo]||0;
+      const cierreL = ytdL + dicL;
+      const pes = (byLineaSig[l.id]||{}).pesimista||0, neu = (byLineaSig[l.id]||{}).neutral||0, opt = (byLineaSig[l.id]||{}).optimista||0;
+      const sel = (byLineaSig[l.id]||{})[escActivo]||0;
+      const varPct = cierreL ? ((sel-cierreL)/cierreL*100) : 0;
+      return { nombre: l.nombre, ant, ytdL, dicL, cierreL, pes, neu, opt, varPct };
+    }).sort((a,b)=>b.cierreL-a.cierreL);
+    rows.forEach(r => tbody.appendChild(el('tr',{},
+      el('td',{}, el('b',{},r.nombre)), el('td',{class:'num'},fmtMoney(r.ant)), el('td',{class:'num'},fmtMoney(r.ytdL)),
+      el('td',{class:'num'},fmtMoney(r.dicL)), el('td',{class:'num'}, el('b',{},fmtMoney(r.cierreL))),
+      el('td',{class:'num'},fmtMoney(r.pes)), el('td',{class:'num'},fmtMoney(r.neu)), el('td',{class:'num'},fmtMoney(r.opt)),
+      el('td',{class:'num '+(r.varPct<0?'neg':'')}, (r.varPct>=0?'+':'')+r.varPct.toFixed(1)+'%')
+    )));
+    table.appendChild(tbody); matrixCard.appendChild(table);
+    if (!rows.length) matrixCard.appendChild(el('div',{class:'msg',style:'margin-top:8px'}, 'Sin datos para este filtro.'));
+
+    // Top ejecutivos y clientes (año en curso, según filtros)
+    const byEjecMap = {}; actualBase.forEach(r=>{ const k=r.dim_ejecutivos?.nombre||'—'; byEjecMap[k]=(byEjecMap[k]||0)+Number(r.venta_neta); });
+    const ejecRows = Object.entries(byEjecMap).sort((a,b)=>b[1]-a[1]).slice(0,10);
+    topEjecCard.querySelectorAll('table').forEach(t=>t.remove());
+    const tE = el('table'); tE.appendChild(el('thead',{},el('tr',{},...['Ejecutivo','V. Neta'].map(h=>el('th',{},h)))));
+    const tbE = el('tbody'); ejecRows.forEach(([n,v])=>tbE.appendChild(el('tr',{},el('td',{},n),el('td',{class:'num'},fmtMoney(v)))));
+    tE.appendChild(tbE); topEjecCard.appendChild(tE);
+
+    let cq = sb.from('fact_ventas_cliente').select('venta_neta, dim_clientes(cliente_codigo,nombre)').eq('anio', anioBase).order('venta_neta',{ascending:false}).limit(10);
+    if (lineaSel.value) cq = cq.eq('linea_id', Number(lineaSel.value));
+    if (canalSel.value) cq = cq.eq('canal_id', Number(canalSel.value));
+    const { data: cliData } = await cq;
+    topClientesCard.querySelectorAll('table').forEach(t=>t.remove());
+    const tC = el('table'); tC.appendChild(el('thead',{},el('tr',{},...['Código','Cliente','V. Neta'].map(h=>el('th',{},h)))));
+    const tbC = el('tbody'); (cliData||[]).forEach(r=>tbC.appendChild(el('tr',{},el('td',{},r.dim_clientes?.cliente_codigo||''),el('td',{},r.dim_clientes?.nombre||''),el('td',{class:'num'},fmtMoney(r.venta_neta)))));
+    tC.appendChild(tbC); topClientesCard.appendChild(tC);
   }
-  anioSel.addEventListener('change', load);
   await load();
 }
+
 
 // ---------- GENERIC CRUD TABLE BUILDER ----------
 function fkSelect(options, labelFn, valueField='id') {
@@ -418,11 +574,19 @@ async function tabProducto(main) {
   const toolbar = el('div', {class:'toolbar'}, el('div',{class:'hint'},'Ventas por producto'));
   if (canEdit()) { const b = el('button',{class:'btn'},'+ Agregar'); b.addEventListener('click', ()=>openProductoModal(null, reload)); toolbar.appendChild(b); }
   main.appendChild(toolbar);
+  const kpiWrap = el('div', {class:'kpis'}); main.appendChild(kpiWrap);
   const tblWrap = el('div', {class:'card'}); main.appendChild(tblWrap);
   async function reload() {
     const { data, error } = await sb.from('fact_ventas_producto').select('id,anio,venta_neta,venta_bruta_positiva,descuentos,unidades,dim_lineas(nombre),dim_canales(nombre),dim_productos(sku_codigo,nombre)').eq('anio', Number(anioSel.value)).order('venta_neta', {ascending:false}).limit(300);
-    tblWrap.innerHTML = '';
+    tblWrap.innerHTML = ''; kpiWrap.innerHTML = '';
     if (error) { tblWrap.appendChild(el('div',{class:'msg err'}, error.message)); return; }
+    if (data && data.length) {
+      const tot = data.reduce((a,r)=>({vn:a.vn+Number(r.venta_neta), u:a.u+Number(r.unidades)}), {vn:0,u:0});
+      const top = data[0];
+      [['Venta Neta Total','S/ '+fmtMoney(tot.vn)], ['Unidades Totales', fmtNum(tot.u)],
+       ['Producto #1', top?.dim_productos?.nombre||'—'], ['SKUs con Venta', String(data.length)]
+      ].forEach(([l,v])=>kpiWrap.appendChild(el('div',{class:'kpi'}, el('div',{class:'l'},l), el('div',{class:'v',style:'font-size:15px'},v))));
+    }
     const table = el('table');
     table.appendChild(el('thead',{}, el('tr',{}, ...['Línea','Canal','SKU','Producto','V. Neta','V. Bruta +','Desc.','Unid.',''].map(h=>el('th',{},h)))));
     const tbody = el('tbody');
@@ -465,11 +629,19 @@ async function tabCliente(main) {
   const toolbar = el('div', {class:'toolbar'}, el('div',{class:'hint'},'Ventas por cliente'));
   if (canEdit()) { const b = el('button',{class:'btn'},'+ Agregar'); b.addEventListener('click', ()=>openClienteModal(null, reload)); toolbar.appendChild(b); }
   main.appendChild(toolbar);
+  const kpiWrap = el('div', {class:'kpis'}); main.appendChild(kpiWrap);
   const tblWrap = el('div', {class:'card'}); main.appendChild(tblWrap);
   async function reload() {
     const { data, error } = await sb.from('fact_ventas_cliente').select('id,anio,venta_neta,venta_bruta_positiva,descuentos,documentos,dim_canales(nombre),dim_lineas(nombre),dim_clientes(cliente_codigo,nombre)').eq('anio', Number(anioSel.value)).order('venta_neta', {ascending:false}).limit(300);
-    tblWrap.innerHTML = '';
+    tblWrap.innerHTML = ''; kpiWrap.innerHTML = '';
     if (error) { tblWrap.appendChild(el('div',{class:'msg err'}, error.message)); return; }
+    if (data && data.length) {
+      const tot = data.reduce((a,r)=>({vn:a.vn+Number(r.venta_neta), doc:a.doc+Number(r.documentos)}), {vn:0,doc:0});
+      const top = data[0];
+      [['Venta Neta Total','S/ '+fmtMoney(tot.vn)], ['Documentos Totales', fmtNum(tot.doc)],
+       ['Cliente #1', top?.dim_clientes?.nombre||'—'], ['Clientes con Venta', String(data.length)]
+      ].forEach(([l,v])=>kpiWrap.appendChild(el('div',{class:'kpi'}, el('div',{class:'l'},l), el('div',{class:'v',style:'font-size:15px'},v))));
+    }
     const table = el('table');
     table.appendChild(el('thead',{}, el('tr',{}, ...['Canal','Línea','Código','Cliente','V. Neta','V. Bruta +','Desc.','Doc.',''].map(h=>el('th',{},h)))));
     const tbody = el('tbody');
